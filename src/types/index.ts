@@ -20,6 +20,15 @@ export interface Report {
   };
 }
 
+export interface Agent {
+  id: number;
+  name: string;
+  type: string;
+  contact: string;
+  assignedReports: number[];
+  status: 'Active' | 'Inactive';
+}
+
 export interface Achievement {
   id: string;
   name: string;

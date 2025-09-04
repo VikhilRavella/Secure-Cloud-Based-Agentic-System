@@ -2,9 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { motion } from 'framer-motion';
-import { MapPin, Layers, Camera, Mic } from 'lucide-react';
+import { MapPin, Layers, Camera, Mic, Search } from 'lucide-react';
 import { ReportGenerator } from '../utils/reportGenerator';
 import { Location } from '../types';
+import { useApp } from '../contexts/AppContext';
+import { useToast } from '../hooks/use-toast';
 
 // Fix for default Leaflet icons
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -25,6 +27,11 @@ const GameMap: React.FC<GameMapProps> = ({ onLocationSelect, onReportGenerated }
   const [currentLayer, setCurrentLayer] = useState<'osm' | 'satellite'>('osm');
   const [markers, setMarkers] = useState<L.Marker[]>([]);
   const [isListening, setIsListening] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+  
+  const { addReport, updateStats } = useApp();
+  const { toast } = useToast();
 
   useEffect(() => {
     if (!mapContainer.current || map.current) return;
@@ -136,34 +143,67 @@ const GameMap: React.FC<GameMapProps> = ({ onLocationSelect, onReportGenerated }
       const center = map.current?.getCenter();
       if (!center) return;
       
+      const zoom = map.current?.getZoom() || 10;
+      const locationName = searchQuery || 'Current Location';
+      
       const location: Location = {
         lat: center.lat,
         lng: center.lng,
-        name: 'Current Location'
+        name: locationName
       };
       
       const report = await ReportGenerator.generatePDFReport(
-        `Report - ${new Date().toLocaleDateString()}`,
+        `${locationName} Report`,
         location,
         mapContainer.current
       );
+      
+      // Add to app state
+      addReport(report);
+      updateStats('reportsGenerated');
       
       if (onReportGenerated) {
         onReportGenerated(report);
       }
       
-      // Show success message
-      console.log('Report generated successfully!');
+      toast({
+        title: "Report Generated!",
+        description: `Successfully created report for ${locationName}`,
+      });
+      
     } catch (error) {
       console.error('Failed to generate report:', error);
+      toast({
+        title: "Report Failed",
+        description: "Could not generate the report. Please try again.",
+        variant: "destructive"
+      });
     }
+  };
+
+  const handleSearch = async () => {
+    if (!searchQuery.trim()) {
+      toast({
+        title: "Search Required",
+        description: "Please enter a location to search for.",
+        variant: "destructive"
+      });
+      return;
+    }
+    
+    setIsSearching(true);
+    await searchAndZoom(searchQuery);
+    setIsSearching(false);
   };
 
   const processVoiceCommand = async (command: string) => {
     if (!map.current) return;
 
+    updateStats('voiceCommandsUsed');
+    
     if (command.includes('zoom to')) {
       const location = command.replace('zoom to', '').trim();
+      setSearchQuery(location);
       await searchAndZoom(location);
     } else if (command.includes('satellite') || command.includes('terrain')) {
       if (currentLayer !== 'satellite') {
@@ -179,6 +219,11 @@ const GameMap: React.FC<GameMapProps> = ({ onLocationSelect, onReportGenerated }
     } else if (command.includes('generate report')) {
       await generateReport();
     }
+    
+    toast({
+      title: "Voice Command Processed",
+      description: `Executed: "${command}"`,
+    });
   };
 
   const searchAndZoom = async (locationName: string) => {
@@ -193,9 +238,26 @@ const GameMap: React.FC<GameMapProps> = ({ onLocationSelect, onReportGenerated }
         const { lat, lon, display_name } = data[0];
         map.current?.setView([parseFloat(lat), parseFloat(lon)], 12);
         addMarker(parseFloat(lat), parseFloat(lon), display_name);
+        updateStats('locationsExplored');
+        
+        toast({
+          title: "Location Found!",
+          description: `Navigated to ${display_name}`,
+        });
+      } else {
+        toast({
+          title: "Location Not Found",
+          description: `Could not find "${locationName}". Please try a different search.`,
+          variant: "destructive"
+        });
       }
     } catch (error) {
       console.error('Geocoding error:', error);
+      toast({
+        title: "Search Error",
+        description: "Could not search for location. Please check your connection.",
+        variant: "destructive"
+      });
     }
   };
 
@@ -205,13 +267,39 @@ const GameMap: React.FC<GameMapProps> = ({ onLocationSelect, onReportGenerated }
         {/* Map Container */}
         <div ref={mapContainer} className="absolute inset-0" />
         
+        {/* Search Bar */}
+        <div className="absolute top-4 left-4 right-4 z-[1000]">
+          <div className="flex space-x-2 max-w-md">
+            <div className="flex-1 relative">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
+                placeholder="Search for a location..."
+                className="w-full px-4 py-2 rounded-lg bg-background/90 backdrop-blur-sm border border-border text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+            <motion.button
+              onClick={handleSearch}
+              disabled={isSearching}
+              className="gaming-button-secondary p-2 rounded-lg"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+            >
+              <Search className="w-5 h-5" />
+            </motion.button>
+          </div>
+        </div>
+
         {/* Map Controls */}
-        <div className="absolute top-4 left-4 flex flex-col space-y-2 z-[1000]">
+        <div className="absolute top-20 left-4 flex flex-col space-y-2 z-[1000]">
           <motion.button
             onClick={generateReport}
             className="gaming-button-secondary p-3 rounded-lg"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
+            title="Generate Report"
           >
             <Camera className="w-5 h-5" />
           </motion.button>
@@ -221,6 +309,7 @@ const GameMap: React.FC<GameMapProps> = ({ onLocationSelect, onReportGenerated }
             className="gaming-button-secondary p-3 rounded-lg"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
+            title="Switch Layer"
           >
             <Layers className="w-5 h-5" />
           </motion.button>
@@ -234,6 +323,7 @@ const GameMap: React.FC<GameMapProps> = ({ onLocationSelect, onReportGenerated }
             }`}
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
+            title="Voice Commands"
           >
             <Mic className="w-5 h-5" />
           </motion.button>

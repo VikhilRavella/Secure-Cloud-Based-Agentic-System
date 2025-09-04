@@ -1,41 +1,44 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { FileText, Download, MapPin, Calendar, Camera, Plus } from 'lucide-react';
+import { FileText, Download, MapPin, Calendar, Camera, Plus, Trash2, Eye } from 'lucide-react';
+import { useApp } from '../contexts/AppContext';
+import { useToast } from '../hooks/use-toast';
+import ReportModal from '../components/ReportModal';
+import { Report } from '../types';
 
 const Reports = () => {
-  const [reports, setReports] = useState([
-    {
-      id: 1,
-      title: 'Central Park Exploration',
-      location: 'New York, NY',
-      coordinates: { lat: 40.7829, lng: -73.9654 },
-      date: '2024-01-15',
-      type: 'Exploration',
-      status: 'Generated',
-    },
-    {
-      id: 2,
-      title: 'Golden Gate Bridge Survey',
-      location: 'San Francisco, CA',
-      coordinates: { lat: 37.8199, lng: -122.4783 },
-      date: '2024-01-10',
-      type: 'Survey',
-      status: 'Sent to Agency',
-    },
-  ]);
+  const { reports, deleteReport, userStats } = useApp();
+  const { toast } = useToast();
+  const [selectedReport, setSelectedReport] = useState<Report | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const generateNewReport = () => {
-    const newReport = {
-      id: reports.length + 1,
-      title: 'New Location Report',
-      location: 'Current Location',
-      coordinates: { lat: 0, lng: 0 },
-      date: new Date().toISOString().split('T')[0],
-      type: 'Exploration',
-      status: 'Draft',
-    };
-    
-    setReports([newReport, ...reports]);
+  const handleViewDetails = (report: Report) => {
+    setSelectedReport(report);
+    setIsModalOpen(true);
+  };
+
+  const handleDeleteReport = (reportId: number) => {
+    deleteReport(reportId);
+    toast({
+      title: "Report Deleted",
+      description: "The report has been successfully deleted.",
+    });
+  };
+
+  const handleExportAll = () => {
+    toast({
+      title: "Export Started",
+      description: "All reports are being prepared for download.",
+    });
+    // Implement actual export functionality
+  };
+
+  const handleBatchScreenshots = () => {
+    toast({
+      title: "Batch Screenshots",
+      description: "Starting batch screenshot generation...",
+    });
+    // Implement batch screenshot functionality
   };
 
   return (
@@ -57,13 +60,13 @@ const Reports = () => {
             </p>
           </div>
           <motion.button
-            onClick={generateNewReport}
+            onClick={() => window.location.href = '/home'}
             className="gaming-button flex items-center space-x-2"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
           >
             <Plus className="w-5 h-5" />
-            <span>New Report</span>
+            <span>Generate New Report</span>
           </motion.button>
         </div>
       </motion.div>
@@ -148,11 +151,31 @@ const Reports = () => {
                   {report.status}
                 </span>
                 <div className="flex space-x-2">
-                  <button className="p-2 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors">
+                  <button 
+                    onClick={() => handleViewDetails(report)}
+                    className="p-2 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
+                    title="View Details"
+                  >
+                    <Eye className="w-4 h-4" />
+                  </button>
+                  <button 
+                    className="p-2 rounded-lg bg-success/20 text-success hover:bg-success/30 transition-colors"
+                    title="Download Report"
+                  >
                     <Download className="w-4 h-4" />
                   </button>
-                  <button className="p-2 rounded-lg bg-secondary/20 text-secondary hover:bg-secondary/30 transition-colors">
+                  <button 
+                    className="p-2 rounded-lg bg-secondary/20 text-secondary hover:bg-secondary/30 transition-colors"
+                    title="View on Map"
+                  >
                     <MapPin className="w-4 h-4" />
+                  </button>
+                  <button 
+                    onClick={() => handleDeleteReport(report.id)}
+                    className="p-2 rounded-lg bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors"
+                    title="Delete Report"
+                  >
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -172,10 +195,16 @@ const Reports = () => {
                   </span>
                 </div>
                 <div className="flex space-x-2">
-                  <button className="gaming-button-secondary text-sm px-4 py-2">
+                  <button 
+                    onClick={() => handleViewDetails(report)}
+                    className="gaming-button-secondary text-sm px-4 py-2"
+                  >
                     View Details
                   </button>
-                  <button className="gaming-button text-sm px-4 py-2">
+                  <button 
+                    onClick={() => handleViewDetails(report)}
+                    className="gaming-button text-sm px-4 py-2"
+                  >
                     Send to Agency
                   </button>
                 </div>
@@ -194,23 +223,42 @@ const Reports = () => {
       >
         <h3 className="text-xl font-bold mb-4 text-primary">Quick Actions</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <button className="gaming-button-secondary p-4 text-left">
+          <button 
+            onClick={() => window.location.href = '/home'}
+            className="gaming-button-secondary p-4 text-left"
+          >
             <FileText className="w-6 h-6 mb-2 text-primary" />
             <h4 className="font-semibold mb-1">Generate Report from Map</h4>
             <p className="text-sm text-muted-foreground">Create a new report from current map view</p>
           </button>
-          <button className="gaming-button-secondary p-4 text-left">
+          <button 
+            onClick={handleExportAll}
+            className="gaming-button-secondary p-4 text-left"
+          >
             <Download className="w-6 h-6 mb-2 text-success" />
             <h4 className="font-semibold mb-1">Export All Reports</h4>
             <p className="text-sm text-muted-foreground">Download all reports as ZIP file</p>
           </button>
-          <button className="gaming-button-secondary p-4 text-left">
+          <button 
+            onClick={handleBatchScreenshots}
+            className="gaming-button-secondary p-4 text-left"
+          >
             <Camera className="w-6 h-6 mb-2 text-accent" />
             <h4 className="font-semibold mb-1">Batch Screenshots</h4>
             <p className="text-sm text-muted-foreground">Generate screenshots for multiple locations</p>
           </button>
         </div>
       </motion.div>
+
+      {/* Report Modal */}
+      <ReportModal 
+        report={selectedReport}
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setSelectedReport(null);
+        }}
+      />
     </div>
   );
 };
